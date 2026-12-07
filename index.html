@@ -208,7 +208,7 @@ $('shareBtn').onclick = async()=>{const u=location.origin+location.pathname+'?ro
   try{ if(navigator.share){await navigator.share({title:'BANG!',text:'Заходь грати в Bang! Код: '+sess.code,url:u});return;} await navigator.clipboard.writeText(u); toast('Посилання скопійовано'); }catch(e){ toast(u); }};
 $('startBtn').onclick = ()=>send('start');
 $('againBtn').onclick = ()=>send('start');
-function exitRoom(){ store.del('bang_sess'); sess=null; V=null; clearInterval(poll); if(channel&&sb) sb.removeChannel(channel); history.replaceState(null,'',location.pathname); show('home'); }
+function exitRoom(){ store.del('bang_sess'); sess=null; V=null; lastJson=''; clearInterval(poll); if(channel&&sb) sb.removeChannel(channel); history.replaceState(null,'',location.pathname); show('home'); }
 $('leaveBtn').onclick = async()=>{ await send('leave'); exitRoom(); };
 $('exitBtn').onclick = exitRoom;
 
@@ -221,7 +221,11 @@ $('playBtn').onclick = ()=>{
 $('discBtn').onclick = ()=>{ if(sel.card==null){toast('Вибери карту, яку скинути');return;} send('act',{move:{type:'discard',card:sel.card}}).then(()=>{sel.card=null;render();}); };
 $('endBtn').onclick = ()=>{ sel={card:null,target:null,targetCard:'hand'}; send('act',{move:{type:'end'}}); };
 
+let lastJson = '';
 function setView(v){
+  const j = JSON.stringify(v);
+  if(j === lastJson) return;   // nothing changed: keep the screen as it is
+  lastJson = j;
   V = v;
   if(sel.card!=null && !v.hand.some(c=>c.id===sel.card)) sel.card=null;
   const t = v.players.find(p=>p.id===sel.target); if(!t||t.dead) { sel.target=null; sel.targetCard='hand'; }
@@ -303,8 +307,10 @@ function renderGame(){
 
   $('meInfo').textContent = me.dead ? '' : `Зброя: ${esc(NAMES[(me.table.find(c=>DESC[c.name]&&c.name.match(/VOLCANIC|SCHOFIELD|REMINGTON|CARABINE|WINCHESTER/))||{}).name]||'Colt .45')} · дальність ${me.range}`;
   $('handN').textContent = `Карти: ${V.hand.length}`;
+  const handScroll = $('hand').scrollLeft;
   $('hand').innerHTML = V.hand.length ? V.hand.map(c=>cardHtml(c, c.id===sel.card)).join('') : '<span class="mute" style="padding:30px 4px">Немає карт</span>';
 
+  $('hand').scrollLeft = handScroll;
   const acting = V.phase==='play';
   $('playBtn').disabled = !myTurn || !selCard; $('discBtn').disabled = !myTurn || !selCard; $('endBtn').disabled = !myTurn;
   for(const b of ['playBtn','discBtn','endBtn']) $(b).parentElement.classList.toggle('hidden',!acting||me.dead);
