@@ -62,6 +62,20 @@ h1,.disp{font-family:Oswald,sans-serif;letter-spacing:1px}
   <button id="leaveBtn" class="btn">Вийти з кімнати</button>
 </section>
 
+<!-- CHOOSE CHARACTER -->
+<section id="choose" class="wrap hidden">
+  <style>#choose{padding-top:24px;display:flex;flex-direction:column;gap:14px}.role{font-size:40px;color:var(--gold);margin:0;text-align:center}.chs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.ch{background:var(--card);color:var(--cardInk);border:2px solid #b89a6a;border-radius:12px;padding:14px 10px;display:flex;flex-direction:column;gap:8px;text-align:left;min-height:180px}.ch b{font-family:Oswald,sans-serif;font-size:17px}.ch .hp{font-size:12px;color:#b8452f;font-weight:700}.ch p{margin:0;font-size:13px;line-height:1.35}</style>
+  <p class="mute" style="text-align:center;margin:0">Твоя таємна роль</p>
+  <h1 id="chRole" class="role disp"></h1>
+  <p id="chGoal" style="text-align:center;margin:0"></p>
+  <p id="chRoles" class="mute" style="text-align:center;margin:0;font-size:13px"></p>
+  <div id="chPick">
+    <p style="margin:0 0 8px;font-weight:600">Вибери персонажа:</p>
+    <div id="chList" class="chs"></div>
+  </div>
+  <p id="chWait" class="mute hidden" style="text-align:center;margin:0"></p>
+</section>
+
 <!-- GAME -->
 <section id="game" class="wrap hidden">
   <style>
@@ -121,6 +135,8 @@ h1,.disp{font-family:Oswald,sans-serif;letter-spacing:1px}
     <div id="targetOpts" class="opts hidden"></div>
   </div>
   <div class="row" style="justify-content:space-between;margin-top:10px"><span id="meInfo" class="mute" style="font-size:12px"></span><span id="handN" class="mute" style="font-size:12px"></span></div>
+  <div id="myAbility" style="font-size:12px;color:var(--gold);margin-top:4px"></div>
+  <button id="sidBtn" class="btn hidden" style="width:100%;margin-top:8px">Скинути 2 карти → +1 життя</button>
   <div id="hand" class="hand"></div>
   <div class="acts">
     <button id="playBtn" class="btn main" style="flex:2">Зіграти</button>
@@ -192,7 +208,7 @@ function subscribe(){
   if(channel) sb.removeChannel(channel);
   channel = sb.channel('room-'+sess.code).on('postgres_changes',{event:'UPDATE',schema:'public',table:'bang_rooms',filter:'code=eq.'+sess.code},()=>refresh()).subscribe();
 }
-function show(id){for(const s of ['home','lobby','game'])$(s).classList.toggle('hidden',s!==id);}
+function show(id){for(const s of ['home','lobby','choose','game'])$(s).classList.toggle('hidden',s!==id);}
 
 // ---------- home
 $('nameIn').value = store.get('bang_name') || '';
@@ -225,11 +241,12 @@ $('exitBtn').onclick = exitRoom;
 // ---------- game actions
 $('playBtn').onclick = ()=>{
   const c = V.hand.find(x=>x.id===sel.card); if(!c){toast('Вибери карту з руки');return;}
-  if(TARGET.has(c.name) && !sel.target){toast('Торкнись гравця-цілі');return;}
+  if(needsTarget(c) && !sel.target){toast('Торкнись гравця-цілі');return;}
   send('act',{move:{type:'play',card:c.id,target:sel.target,targetCard:sel.targetCard}}).then(()=>{sel.card=null;render();});
 };
 $('discBtn').onclick = ()=>{ if(sel.card==null){toast('Вибери карту, яку скинути');return;} send('act',{move:{type:'discard',card:sel.card}}).then(()=>{sel.card=null;render();}); };
-$('endBtn').onclick = ()=>{ sel={card:null,target:null,targetCard:'hand'}; send('act',{move:{type:'end'}}); };
+$('sidBtn').onclick = ()=>send('act',{move:{type:'sid'}});
+$('endBtn').onclick =()=>{ sel={card:null,target:null,targetCard:'hand'}; send('act',{move:{type:'end'}}); };
 
 let lastJson = '';
 function setView(v){
@@ -245,8 +262,28 @@ function setView(v){
 function render(){
   if(!V) return;
   if(V.phase==='lobby') return renderLobby();
+  if(V.phase==='choose') return renderChoose();
   show('game'); renderGame();
 }
+const ROLE_PL = {S:'Шериф',D:'Помічники',O:'Бандити',R:'Ренегати'};
+function rolesLine(withAlive){
+  return (V.roles||[]).map(r=>`${r.count>1?ROLE_PL[r.role]:ROLE[r.role]} ${withAlive?r.alive+'/':''}${r.count}`).join(' · ');
+}
+function myChar(){ const me=V.players.find(p=>p.id===V.me); return me&&me.char?me.char.id:null; }
+function renderChoose(){
+  show('choose');
+  const me = V.players.find(p=>p.id===V.me);
+  $('chRole').textContent = ROLE[me.role]||'';
+  $('chGoal').textContent = 'Мета: '+(GOAL[me.role]||'');
+  $('chRoles').textContent = 'У грі: '+rolesLine(false);
+  const picking = V.charOptions && V.charOptions.length;
+  $('chPick').classList.toggle('hidden',!picking);
+  $('chList').innerHTML = picking ? V.charOptions.map(c=>`<button class="ch" data-char="${esc(c.id)}"><b>${esc(c.name)}</b><span class="hp">${'●'.repeat(c.hp)} ${c.hp} життя${me.role==='S'?' +1 Шерифу':''}</span><p>${esc(c.desc)}</p></button>`).join('') : '';
+  $('chWait').classList.toggle('hidden',!!picking);
+  $('chWait').textContent = `Ти граєш за: ${me.char?me.char.name:''}. Чекаємо інших: вибрали ${V.chosenCount} з ${V.players.length}`;
+}
+const needsTarget = c => TARGET.has(c.name) || (c.name==='MISSED' && myChar()==='CALAMITY');
+const asBang = c => c.name==='BANG' || (c.name==='MISSED' && myChar()==='CALAMITY');
 function renderLobby(){
   show('lobby');
   $('lobCode').textContent = V.code;
@@ -270,8 +307,8 @@ function renderGame(){
   const pd = V.pending, myTurn = V.phase==='play' && V.turn===V.me && !pd && !me.dead;
   const responder = pd && V.players.find(p=>p.id===pd.responder);
 
-  $('gInfo').textContent = `Кімната ${V.code} · живі ${alive} з ${n}`;
-  $('myRole').textContent = me.role ? ROLE[me.role] : '';
+  $('gInfo').textContent = `Кімната ${V.code} · ${rolesLine(true)}`;
+  $('myRole').textContent = (me.role ? ROLE[me.role] : '') + (me.char ? ' · '+me.char.name : '');
   $('myGoal').textContent = me.dead ? 'ти вибув — дивись далі' : (GOAL[me.role]||'');
   $('deckN').textContent = V.deckCount;
   const dt = V.discardTop;
@@ -288,14 +325,14 @@ function renderGame(){
     const badge = p.role && (p.role==='S' || p.dead || V.phase==='over' || p.id===V.me) ? `<span class="badge">${ROLE[p.role]}</span>` : '';
     const dist = p.distance!=null ? `<span class="dist">${p.distance}</span>` : '';
     const label = `${p.name}, життя ${p.hp} з ${p.max}, карт ${p.handCount}${p.distance!=null?', відстань '+p.distance:''}`;
-    return `<button class="${cls}" style="left:${x}%;top:${y}%" data-seat="${esc(p.id)}" aria-label="${esc(label)}"><span class="av">${esc(p.name.slice(0,2).toUpperCase())}${badge}${dist}</span><span class="nm">${esc(p.id===V.me?'Ти':p.name)}</span><span class="pips">${pips}</span><span class="sub">${p.dead?'вибув':p.handCount+' карт'}</span><span class="chips">${chips}</span></button>`;
+    return `<button class="${cls}" style="left:${x}%;top:${y}%" data-seat="${esc(p.id)}" aria-label="${esc(label)}"><span class="av">${esc(p.name.slice(0,2).toUpperCase())}${badge}${dist}</span><span class="nm">${esc(p.id===V.me?'Ти':p.name)}</span><span class="pips">${pips}</span><span class="sub">${p.char?esc(p.char.name):''}</span><span class="sub">${p.dead?'вибув':p.handCount+' карт'}</span><span class="chips">${chips}</span></button>`;
   }).join('');
 
   // status line
   let st = '';
   if(V.phase==='over') st = 'Гру завершено';
   else if(me.dead) st = `Ти вибув. Хід: ${esc(turnP?.name)}`;
-  else if(pd) st = responder ? (responder.id===V.me ? 'Твоя відповідь!' : `Чекаємо: ${esc(responder.name)} відповідає`) : 'Чекаємо…';
+  else if(pd) st = responder ? (responder.id===V.me ? 'Твоя відповідь!' : `Чекаємо: ${esc(responder.name)} ${pd.kind==='draw'||pd.kind==='kit'?'бере карти':'відповідає'}`) : 'Чекаємо…';
   else if(myTurn) st = V.hand.length>me.hp ? `Твій хід · наприкінці скинь до ${me.hp} карт` : 'Твій хід';
   else st = `Хід: ${esc(turnP?.name)}`;
   $('statusText').innerHTML = st;
@@ -303,9 +340,10 @@ function renderGame(){
   const tgt = V.players.find(p=>p.id===sel.target);
   const selCard = V.hand.find(c=>c.id===sel.card);
   if(tgt && tgt.distance!=null){
-    const ok = selCard && selCard.name==='BANG' ? tgt.distance<=me.range : selCard && selCard.name==='PANIC' ? tgt.distance<=1 : true;
-    $('targetInfo').innerHTML = `Ціль: ${esc(tgt.name)} · відст. ${tgt.distance}` + (selCard&&['BANG','PANIC'].includes(selCard.name) ? (ok?' <span style="color:var(--gold)">дістаєш</span>':' <span style="color:var(--red)">задалеко</span>') : '');
-  } else $('targetInfo').textContent = selCard && TARGET.has(selCard.name) ? 'торкнись цілі' : '';
+    const ranged = selCard && (asBang(selCard) || selCard.name==='PANIC');
+    const ok = selCard && asBang(selCard) ? tgt.distance<=me.range : selCard && selCard.name==='PANIC' ? tgt.distance<=1 : true;
+    $('targetInfo').innerHTML = `Ціль: ${esc(tgt.name)} · відст. ${tgt.distance}` + (ranged ? (ok?' <span style="color:var(--gold)">дістаєш</span>':' <span style="color:var(--red)">задалеко</span>') : '');
+  } else $('targetInfo').textContent = selCard && needsTarget(selCard) ? 'торкнись цілі' : '';
 
   // choose which card to take (Panic / Cat Balou)
   const showOpts = tgt && selCard && (selCard.name==='PANIC'||selCard.name==='CATBALOU');
@@ -317,6 +355,9 @@ function renderGame(){
 
   $('meInfo').textContent = me.dead ? '' : `Зброя: ${esc(NAMES[(me.table.find(c=>DESC[c.name]&&c.name.match(/VOLCANIC|SCHOFIELD|REMINGTON|CARABINE|WINCHESTER/))||{}).name]||'Colt .45')} · дальність ${me.range}`;
   $('handN').textContent = `Карти: ${V.hand.length}`;
+  $('myAbility').textContent = me.char ? `${me.char.name}: ${me.char.desc}` : '';
+  const sidOk = V.phase==='play' && !me.dead && myChar()==='SID' && me.hp<me.max && V.hand.length>=2;
+  $('sidBtn').classList.toggle('hidden', !sidOk);
   const handScroll = $('hand').scrollLeft;
   $('hand').innerHTML = V.hand.length ? V.hand.map(c=>cardHtml(c, c.id===sel.card)).join('') : '<span class="mute" style="padding:30px 4px">Немає карт</span>';
 
@@ -324,7 +365,7 @@ function renderGame(){
   const acting = V.phase==='play';
   $('playBtn').disabled = !myTurn || !selCard; $('discBtn').disabled = !myTurn || !selCard; $('endBtn').disabled = !myTurn;
   for(const b of ['playBtn','discBtn','endBtn']) $(b).parentElement.classList.toggle('hidden',!acting||me.dead);
-  if(selCard && selCard.name==='MISSED') $('playBtn').disabled = true;
+  if(selCard && selCard.name==='MISSED' && myChar()!=='CALAMITY') $('playBtn').disabled = true;
 
   $('overBox').classList.toggle('hidden', V.phase!=='over');
   if(V.phase==='over'){
@@ -342,21 +383,33 @@ function renderSheet(me, pd, responder){
   if(!open) return;
   const from = V.players.find(p=>p.id===pd.from);
   const fromN = esc(from?.name||'');
-  const mine = name => V.hand.filter(c=>c.name===name);
+  const cal = myChar()==='CALAMITY';
+  const missC = V.hand.find(c=>c.name==='MISSED') || (cal && V.hand.find(c=>c.name==='BANG'));
+  const bangC = V.hand.find(c=>c.name==='BANG') || (cal && V.hand.find(c=>c.name==='MISSED'));
+  const lbl = c => c.name==='BANG'?'Бенг!':'Мимо!';
   let title='', text='', btns='', opts='';
   if(pd.kind==='store'){
     title='Магазин'; text='Вибери одну карту собі.';
     opts = pd.cards.map(c=>cardHtml(c,false).replace('data-card','data-pick')).join('');
+  } else if(pd.kind==='kit'){
+    title='Розвідник'; text='Ти бачиш 3 верхні карти. Торкнись тієї, яку <b>повернути</b> в колоду, дві інші — твої.';
+    opts = (pd.cards||[]).map(c=>cardHtml(c,false).replace('data-card','data-pick')).join('');
+  } else if(pd.kind==='draw'){
+    title='Звідки брати карти?'; text='Перша карта цього ходу може бути не з колоди.';
+    btns = `<button class="btn" data-choice="deck">Обидві з колоди</button>`;
+    if(myChar()==='PEDRO' && V.discardTop) btns = `<button class="btn main" data-choice="discard">Першу з відбою: ${esc(NAMES[V.discardTop.name])}</button>` + btns;
+    if(myChar()==='JESSE') btns = V.players.filter(p=>!p.dead&&p.id!==V.me&&p.handCount).map(p=>`<button class="btn main" data-choice="${esc(p.id)}">Витягти з руки: ${esc(p.name)} (${p.handCount})</button>`).join('') + btns;
   } else if(pd.kind==='bang'){
-    const m = mine('MISSED'); title='В тебе стріляють!'; text=`${fromN} цілиться в тебе. Ухилишся?`;
-    btns = (m[0]?`<button class="btn main" data-resp="${m[0].id}">Зіграти Мимо!</button>`:'') + `<button class="btn" data-resp="">Прийняти постріл (−1 життя)</button>`;
+    title='В тебе стріляють!';
+    text = `${fromN} цілиться в тебе.` + (pd.need>1 ? ` Треба ще ${pd.need} Мимо!` : ' Ухилишся?');
+    btns = (missC?`<button class="btn main" data-resp="${missC.id}">Зіграти ${lbl(missC)}</button>`:'') + `<button class="btn" data-resp="">Прийняти постріл (−1 життя)</button>`;
   } else if(pd.kind==='indians'){
-    const b = mine('BANG'); title='Індіанці!'; text=`${fromN} напустив індіанців. Скинь Бенг! або втрать життя.`;
-    btns = (b[0]?`<button class="btn main" data-resp="${b[0].id}">Скинути Бенг!</button>`:'') + `<button class="btn" data-resp="">Втратити 1 життя</button>`;
+    title='Індіанці!'; text=`${fromN} напустив індіанців. Скинь Бенг! або втрать життя.`;
+    btns = (bangC?`<button class="btn main" data-resp="${bangC.id}">Скинути ${lbl(bangC)}</button>`:'') + `<button class="btn" data-resp="">Втратити 1 життя</button>`;
   } else if(pd.kind==='duel'){
-    const b = mine('BANG'); const other = V.players.find(p=>p.id===(V.me===pd.a?pd.b:pd.a));
+    const other = V.players.find(p=>p.id===(V.me===pd.a?pd.b:pd.a));
     title='Дуель!'; text=`Дуель з ${esc(other?.name)}. Скидай Бенг!, хто перший не зможе — втрачає життя.`;
-    btns = (b[0]?`<button class="btn main" data-resp="${b[0].id}">Скинути Бенг!</button>`:'') + `<button class="btn" data-resp="">Здатися (−1 життя)</button>`;
+    btns = (bangC?`<button class="btn main" data-resp="${bangC.id}">Скинути ${lbl(bangC)}</button>`:'') + `<button class="btn" data-resp="">Здатися (−1 життя)</button>`;
   }
   $('shTitle').textContent = title; $('shText').innerHTML = text; $('shOpts').innerHTML = opts; $('shBtns').innerHTML = btns;
 }
@@ -365,6 +418,10 @@ function renderSheet(me, pd, responder){
 document.addEventListener('click', e=>{
   const seat = e.target.closest('[data-seat]');
   if(seat && V){ const id=seat.dataset.seat; if(id!==V.me && !V.players.find(p=>p.id===id).dead){ sel.target = sel.target===id?null:id; sel.targetCard='hand'; render(); } return; }
+  const ch = e.target.closest('[data-char]');
+  if(ch){ send('act',{move:{type:'choose',char:ch.dataset.char}}); return; }
+  const choice = e.target.closest('[data-choice]');
+  if(choice){ send('act',{move:{type:'respond',choice:choice.dataset.choice}}); return; }
   const pick = e.target.closest('[data-pick]');
   if(pick){ send('act',{move:{type:'respond',card:Number(pick.dataset.pick)}}); return; }
   const card = e.target.closest('#hand [data-card]');
