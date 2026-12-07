@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BANG! — гра з друзями</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#22160f;--panel:#2e1f15;--line:#4a3222;--wood:#6b4226;--felt:#1f3b2d;--ink:#eedfc0;--mute:#bfa98a;--gold:#e8c37a;--red:#d9553c;--card:#f3e6c8;--cardInk:#3a2416;--blue:#2f5d8a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button{font:inherit;cursor:pointer;color:inherit}
+input{font:inherit;font-size:16px}
+.wrap{max-width:520px;margin:0 auto;padding:0 12px 24px}
+h1,.disp{font-family:Oswald,sans-serif;letter-spacing:1px}
+.btn{min-height:46px;border-radius:10px;border:1px solid var(--wood);background:transparent;padding:0 14px;font-weight:600}
+.btn.main{background:var(--red);border-color:var(--red);color:#fff6e8}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#22160f}
+.btn:disabled{opacity:.4;cursor:default}
+.field{width:100%;height:48px;border-radius:10px;border:1px solid var(--wood);background:#1a110c;color:var(--ink);padding:0 12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+.mute{color:var(--mute)}
+.row{display:flex;gap:8px;align-items:center}
+.hidden{display:none!important}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;max-width:90vw;z-index:50;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<section id="home" class="wrap">
+  <style>
+  #home{padding-top:40px;display:flex;flex-direction:column;gap:16px}
+  .logo{font-size:64px;color:var(--gold);margin:0;line-height:1;text-align:center}
+  </style>
+  <h1 class="logo">BANG!</h1>
+  <p class="mute" style="text-align:center;margin:0">Дикий Захід для своїх. 2–10 гравців, кожен зі свого телефону.</p>
+  <label class="mute" for="nameIn">Твоє імʼя</label>
+  <input id="nameIn" class="field" maxlength="16" autocomplete="nickname" placeholder="Напр. Адік">
+  <button id="createBtn" class="btn main">Створити кімнату</button>
+  <div class="panel" style="display:flex;flex-direction:column;gap:10px">
+    <label class="mute" for="codeIn">Або увійди за кодом кімнати</label>
+    <div class="row"><input id="codeIn" class="field" maxlength="4" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:4px"><button id="joinBtn" class="btn gold">Увійти</button></div>
+  </div>
+</section>
+
+<!-- LOBBY -->
+<section id="lobby" class="wrap hidden">
+  <style>#lobby{padding-top:24px;display:flex;flex-direction:column;gap:14px}.code{font-size:48px;color:var(--gold);text-align:center;margin:0}.plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.plist li{display:flex;justify-content:space-between;padding:10px 12px;border-radius:10px;background:var(--panel)}</style>
+  <p class="mute" style="text-align:center;margin:0">Код кімнати</p>
+  <h1 id="lobCode" class="code">—</h1>
+  <button id="shareBtn" class="btn">Скопіювати посилання для друзів</button>
+  <p id="lobCount" class="mute" style="margin:0"></p>
+  <ul id="lobList" class="plist"></ul>
+  <button id="startBtn" class="btn main">Почати гру</button>
+  <p id="lobWait" class="mute" style="text-align:center;margin:0">Чекаємо, поки хост почне гру…</p>
+  <button id="leaveBtn" class="btn">Вийти з кімнати</button>
+</section>
+
+<!-- GAME -->
+<section id="game" class="wrap hidden">
+  <style>
+  #game{padding-top:8px}
+  .top{display:flex;justify-content:space-between;align-items:center;padding:6px 2px 10px;border-bottom:1px solid var(--line)}
+  .table{position:relative;width:100%;aspect-ratio:1/1.12;margin:6px 0}
+  .felt{position:absolute;left:19%;top:16%;width:62%;height:68%;border-radius:50%;background:var(--felt);border:6px solid var(--wood)}
+  .center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:44%;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+  .pile{display:flex;gap:8px}
+  .mini{width:46px;height:64px;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:9px;border:2px solid var(--gold)}
+  .seat{position:absolute;transform:translate(-50%,-50%);width:78px;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;padding:0}
+  .av{width:40px;height:40px;border-radius:50%;background:#3a2719;border:3px solid #8a6a4a;display:flex;align-items:center;justify-content:center;font-family:Oswald,sans-serif;font-size:14px;position:relative}
+  .seat.turn .av{border-color:var(--gold);box-shadow:0 0 0 3px rgba(232,195,122,.25)}
+  .seat.sel .av{border-color:var(--red)}
+  .seat.resp .av{animation:pulse 1s infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 6px rgba(217,85,60,.35)}}
+  .seat.dead{opacity:.38}
+  .nm{font-size:11px;font-weight:600;white-space:nowrap;max-width:78px;overflow:hidden;text-overflow:ellipsis}
+  .pips{display:flex;gap:2px}.pip{width:7px;height:7px;border-radius:50%;background:var(--line)}.pip.on{background:var(--red)}
+  .sub{font-size:9px;color:var(--mute);white-space:nowrap}
+  .chips{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;max-width:80px}
+  .chip{font-size:8px;padding:1px 4px;border-radius:4px;background:#3e2a1c;color:var(--ink);white-space:nowrap}
+  .chip.blue{background:#22384f}
+  .badge{position:absolute;top:-6px;right:-14px;font-size:8px;font-weight:700;padding:1px 4px;border-radius:6px;background:var(--gold);color:#22160f;font-family:Inter}
+  .dist{position:absolute;bottom:-4px;left:-10px;font-size:9px;padding:0 4px;border-radius:6px;background:#111;color:var(--mute);font-family:Inter}
+  .status{min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .hand{display:flex;gap:6px;overflow-x:auto;padding:16px 2px 8px;scroll-snap-type:x proximity}
+  .card{flex:none;width:72px;height:104px;border-radius:8px;background:var(--card);color:var(--cardInk);border:2px solid #b89a6a;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:7px 4px;transition:transform .15s;scroll-snap-align:start}
+  .card .t{font-family:Oswald,sans-serif;font-size:12px;font-weight:700;text-align:center;line-height:1.1}
+  .card .d{font-size:9px;color:#6b4a33;text-align:center;line-height:1.2}
+  .card .s{font-size:10px}
+  .card.red .t{color:#b8452f}.card.blue{border-color:var(--blue)}.card.blue .t{color:var(--blue)}
+  .card.on{transform:translateY(-12px);border-color:var(--gold);box-shadow:0 6px 14px rgba(0,0,0,.5)}
+  .acts{display:flex;gap:8px;margin-top:6px}.acts .btn{flex:1}
+  .opts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .log{margin-top:12px;font-size:12px;max-height:180px;overflow-y:auto;display:flex;flex-direction:column;gap:3px}
+  .sheet{position:fixed;inset:0;background:rgba(10,6,4,.7);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+  .sheet .box{width:100%;max-width:520px;background:var(--panel);border-top:3px solid var(--gold);border-radius:16px 16px 0 0;padding:18px 14px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+  </style>
+  <div class="top">
+    <div><h1 class="disp" style="margin:0;font-size:22px;color:var(--gold)">BANG!</h1><span id="gInfo" class="mute" style="font-size:11px"></span></div>
+    <div style="text-align:right"><div id="myRole" style="font-weight:700;color:var(--gold)"></div><div id="myGoal" class="mute" style="font-size:11px"></div></div>
+  </div>
+  <div id="table" class="table">
+    <div class="felt" aria-hidden="true"></div>
+    <div class="center">
+      <div class="pile">
+        <div class="mini" style="background:var(--wood)"><b id="deckN" class="disp" style="font-size:16px;color:var(--gold)">0</b>колода</div>
+        <div id="discard" class="mini" style="background:var(--card);color:var(--cardInk);border-color:var(--red)"></div>
+      </div>
+      <div id="lastLog" style="font-size:10px;color:#d9c7a3;line-height:1.3"></div>
+    </div>
+    <div id="seats"></div>
+  </div>
+  <div class="panel">
+    <div class="status"><span id="statusText" style="font-size:13px"></span><span id="targetInfo" style="font-size:11px;font-weight:700"></span></div>
+    <div id="targetOpts" class="opts hidden"></div>
+  </div>
+  <div class="row" style="justify-content:space-between;margin-top:10px"><span id="meInfo" class="mute" style="font-size:12px"></span><span id="handN" class="mute" style="font-size:12px"></span></div>
+  <div id="hand" class="hand"></div>
+  <div class="acts">
+    <button id="playBtn" class="btn main" style="flex:2">Зіграти</button>
+    <button id="discBtn" class="btn">Скинути</button>
+    <button id="endBtn" class="btn">Кінець ходу</button>
+  </div>
+  <div id="overBox" class="panel hidden" style="margin-top:12px;text-align:center;display:flex;flex-direction:column;gap:10px">
+    <h2 class="disp" style="margin:0;color:var(--gold);font-size:28px">Кінець гри</h2>
+    <p id="winText" style="margin:0;font-size:16px"></p>
+    <button id="againBtn" class="btn main">Зіграти ще раз</button>
+    <button id="exitBtn" class="btn">Вийти</button>
+  </div>
+  <details class="panel" style="margin-top:12px" open><summary class="mute">Журнал гри</summary><div id="log" class="log"></div></details>
+  <div id="sheet" class="sheet hidden"><div class="box">
+    <h2 id="shTitle" class="disp" style="margin:0;color:var(--gold);font-size:24px"></h2>
+    <p id="shText" style="margin:0"></p>
+    <div id="shOpts" class="opts" style="justify-content:center"></div>
+    <div id="shBtns" style="display:flex;flex-direction:column;gap:8px"></div>
+  </div></div>
+</section>
+
+<div id="toast" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const SB_URL = 'https://wfsojxydcnshkrxquqda.supabase.co';
+const SB_KEY = 'sb_publishable_Tr_37kS0B13CvhCMWF6tXg_7FAKe_6Y';
+const FN = SB_URL + '/functions/v1/bang';
+
+const NAMES = {BANG:'Бенг!',MISSED:'Мимо!',BEER:'Пиво',SALOON:'Салун',STAGECOACH:'Диліжанс',WELLSFARGO:'Wells Fargo',PANIC:'Паніка!',CATBALOU:'Кет Балу',GATLING:'Гатлінг',INDIANS:'Індіанці!',DUEL:'Дуель',STORE:'Магазин',JAIL:'Вʼязниця',DYNAMITE:'Динаміт',BARREL:'Бочка',MUSTANG:'Мустанг',SCOPE:'Приціл',VOLCANIC:'Volcanic',SCHOFIELD:'Schofield',REMINGTON:'Remington',CARABINE:'Carabine',WINCHESTER:'Winchester'};
+const DESC = {BANG:'постріл у ціль у межах дальності',MISSED:'ухилитись від пострілу',BEER:'+1 життя',SALOON:'+1 життя всім',STAGECOACH:'візьми 2 карти',WELLSFARGO:'візьми 3 карти',PANIC:'забери карту (відстань 1)',CATBALOU:'змуси скинути карту',GATLING:'постріл у всіх',INDIANS:'усі скидають Бенг! або −1',DUEL:'по черзі скидайте Бенг!',STORE:'кожен бере по карті',JAIL:'ціль може пропустити хід',DYNAMITE:'може вибухнути (−3)',BARREL:'♥ при пострілі = мимо',MUSTANG:'тебе бачать на +1 далі',SCOPE:'ти бачиш на 1 ближче',VOLCANIC:'дальність 1, Бенг! без ліміту',SCHOFIELD:'дальність 2',REMINGTON:'дальність 3',CARABINE:'дальність 4',WINCHESTER:'дальність 5'};
+const BLUE = new Set(['JAIL','DYNAMITE','BARREL','MUSTANG','SCOPE','VOLCANIC','SCHOFIELD','REMINGTON','CARABINE','WINCHESTER']);
+const TARGET = new Set(['BANG','PANIC','CATBALOU','DUEL','JAIL']);
+const ROLE = {S:'Шериф',D:'Помічник',O:'Бандит',R:'Ренегат'};
+const GOAL = {S:'вбий усіх Бандитів і Ренегата',D:'захисти Шерифа',O:'вбий Шерифа',R:'залишся останнім'};
+const RANK = r => ({11:'J',12:'Q',13:'K',14:'A'})[r] || r;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+
+let sess = store.get('bang_sess');   // {code, token}
+let V = null;                         // current view
+let sel = {card:null, target:null, targetCard:'hand'};
+let busy = false, channel = null, poll = null, sb = null;
+try { sb = window.supabase.createClient(SB_URL, SB_KEY); } catch(e) {}
+
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2800);}
+async function call(action, extra={}){
+  const res = await fetch(FN,{method:'POST',headers:{'content-type':'application/json','apikey':SB_KEY,'authorization':'Bearer '+SB_KEY},body:JSON.stringify({action,...extra})});
+  let data={}; try{data=await res.json()}catch(e){}
+  if(!res.ok) throw new Error(data.error||'Немає звʼязку з сервером');
+  return data;
+}
+async function send(action, extra={}){
+  if(busy) return; busy=true;
+  try{ const d = await call(action,{code:sess.code,token:sess.token,...extra}); if(d.view) setView(d.view); return d; }
+  catch(e){ toast(e.message); }
+  finally{ busy=false; }
+}
+async function refresh(){
+  if(!sess) return;
+  try{ const d=await call('view',{code:sess.code,token:sess.token}); setView(d.view); }
+  catch(e){ if(/не знайдено|не в цій/.test(e.message)){ store.del('bang_sess'); sess=null; show('home'); toast(e.message);} }
+}
+function subscribe(){
+  clearInterval(poll); poll=setInterval(refresh,4000);
+  if(!sb||!sess) return;
+  if(channel) sb.removeChannel(channel);
+  channel = sb.channel('room-'+sess.code).on('postgres_changes',{event:'UPDATE',schema:'public',table:'bang_rooms',filter:'code=eq.'+sess.code},()=>refresh()).subscribe();
+}
+function show(id){for(const s of ['home','lobby','game'])$(s).classList.toggle('hidden',s!==id);}
+
+// ---------- home
+$('nameIn').value = store.get('bang_name') || '';
+const urlRoom = new URLSearchParams(location.search).get('room');
+if(urlRoom) $('codeIn').value = urlRoom.toUpperCase();
+function nameOk(){const n=$('nameIn').value.trim(); if(!n){toast('Спершу введи імʼя');$('nameIn').focus();return null;} store.set('bang_name',n); return n;}
+$('createBtn').onclick = async()=>{const n=nameOk(); if(!n||busy) return; busy=true;
+  try{const d=await call('create',{name:n}); sess={code:d.code,token:d.token}; store.set('bang_sess',sess); subscribe(); setView(d.view);}catch(e){toast(e.message)} busy=false;};
+$('joinBtn').onclick = async()=>{const n=nameOk(); const c=$('codeIn').value.trim().toUpperCase(); if(!n||busy) return; if(c.length!==4){toast('Код — 4 літери');return;} busy=true;
+  try{const d=await call('join',{code:c,name:n}); sess={code:d.code,token:d.token}; store.set('bang_sess',sess); subscribe(); setView(d.view);}catch(e){toast(e.message)} busy=false;};
+
+// ---------- lobby
+$('shareBtn').onclick = async()=>{const u=location.origin+location.pathname+'?room='+sess.code;
+  try{ if(navigator.share){await navigator.share({title:'BANG!',text:'Заходь грати в Bang! Код: '+sess.code,url:u});return;} await navigator.clipboard.writeText(u); toast('Посилання скопійовано'); }catch(e){ toast(u); }};
+$('startBtn').onclick = ()=>send('start');
+$('againBtn').onclick = ()=>send('start');
+function exitRoom(){ store.del('bang_sess'); sess=null; V=null; clearInterval(poll); if(channel&&sb) sb.removeChannel(channel); history.replaceState(null,'',location.pathname); show('home'); }
+$('leaveBtn').onclick = async()=>{ await send('leave'); exitRoom(); };
+$('exitBtn').onclick = exitRoom;
+
+// ---------- game actions
+$('playBtn').onclick = ()=>{
+  const c = V.hand.find(x=>x.id===sel.card); if(!c){toast('Вибери карту з руки');return;}
+  if(TARGET.has(c.name) && !sel.target){toast('Торкнись гравця-цілі');return;}
+  send('act',{move:{type:'play',card:c.id,target:sel.target,targetCard:sel.targetCard}}).then(()=>{sel.card=null;render();});
+};
+$('discBtn').onclick = ()=>{ if(sel.card==null){toast('Вибери карту, яку скинути');return;} send('act',{move:{type:'discard',card:sel.card}}).then(()=>{sel.card=null;render();}); };
+$('endBtn').onclick = ()=>{ sel={card:null,target:null,targetCard:'hand'}; send('act',{move:{type:'end'}}); };
+
+function setView(v){
+  V = v;
+  if(sel.card!=null && !v.hand.some(c=>c.id===sel.card)) sel.card=null;
+  const t = v.players.find(p=>p.id===sel.target); if(!t||t.dead) { sel.target=null; sel.targetCard='hand'; }
+  render();
+}
+
+function render(){
+  if(!V) return;
+  if(V.phase==='lobby') return renderLobby();
+  show('game'); renderGame();
+}
+function renderLobby(){
+  show('lobby');
+  $('lobCode').textContent = V.code;
+  $('lobCount').textContent = `Гравців: ${V.players.length} з 10`+(V.players.length<4?' · для повної гри треба 4+':'');
+  $('lobList').innerHTML = V.players.map(p=>`<li><span>${esc(p.name)}${p.id===V.me?' (ти)':''}</span><span class="mute">${p.id===V.hostId?'хост':''}</span></li>`).join('');
+  const host = V.me===V.hostId;
+  $('startBtn').classList.toggle('hidden',!host); $('startBtn').disabled = V.players.length<2;
+  $('lobWait').classList.toggle('hidden',host);
+}
+
+function cardHtml(c, on){
+  const cls = ['card', BLUE.has(c.name)?'blue':'', ['BANG','GATLING','INDIANS','DUEL'].includes(c.name)?'red':'', on?'on':''].join(' ');
+  return `<button class="${cls}" data-card="${c.id}" aria-pressed="${on}"><span class="t">${esc(NAMES[c.name])}</span><span class="d">${esc(DESC[c.name])}</span><span class="s">${esc(c.suit)}${RANK(c.rank)}</span></button>`;
+}
+
+function renderGame(){
+  const me = V.players.find(p=>p.id===V.me);
+  const n = V.players.length, myIdx = V.players.findIndex(p=>p.id===V.me);
+  const alive = V.players.filter(p=>!p.dead).length;
+  const turnP = V.players.find(p=>p.id===V.turn);
+  const pd = V.pending, myTurn = V.phase==='play' && V.turn===V.me && !pd && !me.dead;
+  const responder = pd && V.players.find(p=>p.id===pd.responder);
+
+  $('gInfo').textContent = `Кімната ${V.code} · живі ${alive} з ${n}`;
+  $('myRole').textContent = me.role ? ROLE[me.role] : '';
+  $('myGoal').textContent = me.dead ? 'ти вибув — дивись далі' : (GOAL[me.role]||'');
+  $('deckN').textContent = V.deckCount;
+  const dt = V.discardTop;
+  $('discard').innerHTML = dt ? `<b class="disp" style="font-size:11px;color:var(--red);text-align:center">${esc(NAMES[dt.name])}</b><span>${esc(dt.suit)}${RANK(dt.rank)}</span>` : '<span>відбій</span>';
+  $('lastLog').textContent = V.log[V.log.length-1] || '';
+
+  // seats around the table, me at the bottom
+  $('seats').innerHTML = V.players.map((p,i)=>{
+    const k = (i - myIdx + n) % n, a = Math.PI/2 + k*2*Math.PI/n;
+    const x = 50 + 40*Math.cos(a), y = 50 + 42*Math.sin(a);
+    const cls = ['seat', p.id===V.turn&&V.phase==='play'?'turn':'', p.id===sel.target?'sel':'', p.dead?'dead':'', pd&&p.id===pd.responder?'resp':''].join(' ');
+    const pips = Array.from({length:p.max},(_,j)=>`<span class="pip ${j<p.hp?'on':''}"></span>`).join('');
+    const chips = p.table.map(c=>`<span class="chip ${c.name==='JAIL'||c.name==='DYNAMITE'?'':'blue'}">${esc(NAMES[c.name])}</span>`).join('');
+    const badge = p.role && (p.role==='S' || p.dead || V.phase==='over' || p.id===V.me) ? `<span class="badge">${ROLE[p.role]}</span>` : '';
+    const dist = p.distance!=null ? `<span class="dist">${p.distance}</span>` : '';
+    const label = `${p.name}, життя ${p.hp} з ${p.max}, карт ${p.handCount}${p.distance!=null?', відстань '+p.distance:''}`;
+    return `<button class="${cls}" style="left:${x}%;top:${y}%" data-seat="${esc(p.id)}" aria-label="${esc(label)}"><span class="av">${esc(p.name.slice(0,2).toUpperCase())}${badge}${dist}</span><span class="nm">${esc(p.id===V.me?'Ти':p.name)}</span><span class="pips">${pips}</span><span class="sub">${p.dead?'вибув':p.handCount+' карт'}</span><span class="chips">${chips}</span></button>`;
+  }).join('');
+
+  // status line
+  let st = '';
+  if(V.phase==='over') st = 'Гру завершено';
+  else if(me.dead) st = `Ти вибув. Хід: ${esc(turnP?.name)}`;
+  else if(pd) st = responder ? (responder.id===V.me ? 'Твоя відповідь!' : `Чекаємо: ${esc(responder.name)} відповідає`) : 'Чекаємо…';
+  else if(myTurn) st = V.hand.length>me.hp ? `Твій хід · наприкінці скинь до ${me.hp} карт` : 'Твій хід';
+  else st = `Хід: ${esc(turnP?.name)}`;
+  $('statusText').innerHTML = st;
+
+  const tgt = V.players.find(p=>p.id===sel.target);
+  const selCard = V.hand.find(c=>c.id===sel.card);
+  if(tgt && tgt.distance!=null){
+    const ok = selCard && selCard.name==='BANG' ? tgt.distance<=me.range : selCard && selCard.name==='PANIC' ? tgt.distance<=1 : true;
+    $('targetInfo').innerHTML = `Ціль: ${esc(tgt.name)} · відст. ${tgt.distance}` + (selCard&&['BANG','PANIC'].includes(selCard.name) ? (ok?' <span style="color:var(--gold)">дістаєш</span>':' <span style="color:var(--red)">задалеко</span>') : '');
+  } else $('targetInfo').textContent = selCard && TARGET.has(selCard.name) ? 'торкнись цілі' : '';
+
+  // choose which card to take (Panic / Cat Balou)
+  const showOpts = tgt && selCard && (selCard.name==='PANIC'||selCard.name==='CATBALOU');
+  $('targetOpts').classList.toggle('hidden',!showOpts);
+  if(showOpts){
+    $('targetOpts').innerHTML = `<button class="btn ${sel.targetCard==='hand'?'gold':''}" data-tc="hand">З руки (${tgt.handCount})</button>` +
+      tgt.table.map(c=>`<button class="btn ${sel.targetCard===c.id?'gold':''}" data-tc="${c.id}">${esc(NAMES[c.name])}</button>`).join('');
+  }
+
+  $('meInfo').textContent = me.dead ? '' : `Зброя: ${esc(NAMES[(me.table.find(c=>DESC[c.name]&&c.name.match(/VOLCANIC|SCHOFIELD|REMINGTON|CARABINE|WINCHESTER/))||{}).name]||'Colt .45')} · дальність ${me.range}`;
+  $('handN').textContent = `Карти: ${V.hand.length}`;
+  $('hand').innerHTML = V.hand.length ? V.hand.map(c=>cardHtml(c, c.id===sel.card)).join('') : '<span class="mute" style="padding:30px 4px">Немає карт</span>';
+
+  const acting = V.phase==='play';
+  $('playBtn').disabled = !myTurn || !selCard; $('discBtn').disabled = !myTurn || !selCard; $('endBtn').disabled = !myTurn;
+  for(const b of ['playBtn','discBtn','endBtn']) $(b).parentElement.classList.toggle('hidden',!acting||me.dead);
+  if(selCard && selCard.name==='MISSED') $('playBtn').disabled = true;
+
+  $('overBox').classList.toggle('hidden', V.phase!=='over');
+  if(V.phase==='over'){
+    $('winText').textContent = 'Перемогли: '+V.winner;
+    $('againBtn').classList.toggle('hidden', V.me!==V.hostId);
+  }
+  $('log').innerHTML = V.log.slice().reverse().map(l=>`<div>${esc(l)}</div>`).join('');
+
+  renderSheet(me, pd, responder);
+}
+
+function renderSheet(me, pd, responder){
+  const open = V.phase==='play' && pd && responder && responder.id===V.me;
+  $('sheet').classList.toggle('hidden', !open);
+  if(!open) return;
+  const from = V.players.find(p=>p.id===pd.from);
+  const fromN = esc(from?.name||'');
+  const mine = name => V.hand.filter(c=>c.name===name);
+  let title='', text='', btns='', opts='';
+  if(pd.kind==='store'){
+    title='Магазин'; text='Вибери одну карту собі.';
+    opts = pd.cards.map(c=>cardHtml(c,false).replace('data-card','data-pick')).join('');
+  } else if(pd.kind==='bang'){
+    const m = mine('MISSED'); title='В тебе стріляють!'; text=`${fromN} цілиться в тебе. Ухилишся?`;
+    btns = (m[0]?`<button class="btn main" data-resp="${m[0].id}">Зіграти Мимо!</button>`:'') + `<button class="btn" data-resp="">Прийняти постріл (−1 життя)</button>`;
+  } else if(pd.kind==='indians'){
+    const b = mine('BANG'); title='Індіанці!'; text=`${fromN} напустив індіанців. Скинь Бенг! або втрать життя.`;
+    btns = (b[0]?`<button class="btn main" data-resp="${b[0].id}">Скинути Бенг!</button>`:'') + `<button class="btn" data-resp="">Втратити 1 життя</button>`;
+  } else if(pd.kind==='duel'){
+    const b = mine('BANG'); const other = V.players.find(p=>p.id===(V.me===pd.a?pd.b:pd.a));
+    title='Дуель!'; text=`Дуель з ${esc(other?.name)}. Скидай Бенг!, хто перший не зможе — втрачає життя.`;
+    btns = (b[0]?`<button class="btn main" data-resp="${b[0].id}">Скинути Бенг!</button>`:'') + `<button class="btn" data-resp="">Здатися (−1 життя)</button>`;
+  }
+  $('shTitle').textContent = title; $('shText').innerHTML = text; $('shOpts').innerHTML = opts; $('shBtns').innerHTML = btns;
+}
+
+// ---------- delegated taps
+document.addEventListener('click', e=>{
+  const seat = e.target.closest('[data-seat]');
+  if(seat && V){ const id=seat.dataset.seat; if(id!==V.me && !V.players.find(p=>p.id===id).dead){ sel.target = sel.target===id?null:id; sel.targetCard='hand'; render(); } return; }
+  const pick = e.target.closest('[data-pick]');
+  if(pick){ send('act',{move:{type:'respond',card:Number(pick.dataset.pick)}}); return; }
+  const card = e.target.closest('#hand [data-card]');
+  if(card){ const id=Number(card.dataset.card); sel.card = sel.card===id?null:id; render(); return; }
+  const tc = e.target.closest('[data-tc]');
+  if(tc){ sel.targetCard = tc.dataset.tc==='hand'?'hand':Number(tc.dataset.tc); render(); return; }
+  const resp = e.target.closest('[data-resp]');
+  if(resp){ const v=resp.dataset.resp; send('act',{move:{type:'respond',card:v===''?null:Number(v)}}); return; }
+});
+
+// ---------- start
+if(sess){ subscribe(); refresh(); } else show('home');
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) refresh(); });
+}
+</script>
+</body>
+</html>
