@@ -42,10 +42,11 @@ h1,.disp{font-family:Oswald,sans-serif;letter-spacing:1px}
   <label class="mute" for="nameIn">Твоє імʼя</label>
   <input id="nameIn" class="field" maxlength="16" autocomplete="nickname" placeholder="Напр. Адік">
   <button id="createBtn" class="btn main">Створити кімнату</button>
-  <div class="panel" style="display:flex;flex-direction:column;gap:10px">
+  <div id="joinBox" class="panel" style="display:flex;flex-direction:column;gap:10px">
     <label class="mute" for="codeIn">Або увійди за кодом кімнати</label>
     <div class="row"><input id="codeIn" class="field" maxlength="4" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:4px"><button id="joinBtn" class="btn gold">Увійти</button></div>
   </div>
+  <button id="ownRoom" class="btn hidden" style="border:0;text-decoration:underline;color:var(--mute)">Створити свою кімнату замість цього</button>
 </section>
 
 <!-- LOBBY -->
@@ -195,8 +196,17 @@ function show(id){for(const s of ['home','lobby','game'])$(s).classList.toggle('
 
 // ---------- home
 $('nameIn').value = store.get('bang_name') || '';
-const urlRoom = new URLSearchParams(location.search).get('room');
-if(urlRoom) $('codeIn').value = urlRoom.toUpperCase();
+const urlRoom = (new URLSearchParams(location.search).get('room')||'').toUpperCase().trim();
+if(urlRoom){
+  // invited: joining is the main action, creating a new room is hidden
+  $('codeIn').value = urlRoom;
+  $('createBtn').classList.add('hidden');
+  $('joinBox').querySelector('label').textContent = 'Тебе запросили в кімнату '+urlRoom+'. Введи імʼя вище й натисни «Увійти»';
+  $('joinBtn').textContent = 'Увійти в гру';
+  $('ownRoom').classList.remove('hidden');
+  if(sess && sess.code !== urlRoom){ store.del('bang_sess'); sess = null; }
+}
+$('ownRoom').onclick = ()=>{ history.replaceState(null,'',location.pathname); location.reload(); };
 function nameOk(){const n=$('nameIn').value.trim(); if(!n){toast('Спершу введи імʼя');$('nameIn').focus();return null;} store.set('bang_name',n); return n;}
 $('createBtn').onclick = async()=>{const n=nameOk(); if(!n||busy) return; busy=true;
   try{const d=await call('create',{name:n}); sess={code:d.code,token:d.token}; store.set('bang_sess',sess); subscribe(); setView(d.view);}catch(e){toast(e.message)} busy=false;};
