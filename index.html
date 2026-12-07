@@ -205,7 +205,7 @@ $('joinBtn').onclick = async()=>{const n=nameOk(); const c=$('codeIn').value.tri
 
 // ---------- lobby
 $('shareBtn').onclick = async()=>{const u=location.origin+location.pathname+'?room='+sess.code;
-  try{ if(navigator.share){await navigator.share({title:'BANG!',text:'Заходь грати в Bang! Код: '+sess.code,url:u});return;} await navigator.clipboard.writeText(u); toast('Посилання скопійовано'); }catch(e){ toast(u); }};
+  try{ if(navigator.share){await navigator.share({text:'Заходь грати в BANG! Код кімнати: '+sess.code+'\n'+u});return;} await navigator.clipboard.writeText(u); toast('Посилання скопійовано'); }catch(e){ toast(u); }};
 $('startBtn').onclick = ()=>send('start');
 $('againBtn').onclick = ()=>send('start');
 function exitRoom(){ store.del('bang_sess'); sess=null; V=null; lastJson=''; clearInterval(poll); if(channel&&sb) sb.removeChannel(channel); history.replaceState(null,'',location.pathname); show('home'); }
